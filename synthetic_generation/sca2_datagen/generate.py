@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from typing import Any
 
 import pandas as pd
+
+from sca2_datagen_core.sign_rule import pole
 
 from .anchors import format_anchor_block, load_anchors
 from .config import CONFIG, CostTracker, GPS_DIMENSIONS, PipelineConfig
@@ -339,7 +342,11 @@ def sign_label_triplet(
     """
 
     z_value = float(z_c[dim_key])
-    chosen_option = "A" if z_value >= 0 else "B"
+    if math.isfinite(z_value):
+        chosen_option = pole(z_value, zero_rule="nonnegative_is_A")
+    else:
+        # Preserve the historical non-finite behavior (NaN -> B, +inf -> A).
+        chosen_option = "A" if z_value >= 0 else "B"
     return {
         "chosen_option": chosen_option,
         "chosen": triplet["response_a"] if chosen_option == "A" else triplet["response_b"],

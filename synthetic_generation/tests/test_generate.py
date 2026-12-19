@@ -227,6 +227,31 @@ def test_anchor_files_use_required_schema_and_three_per_dimension() -> None:
         assert all(anchor["core_tradeoff"].strip().endswith(".") for anchor in anchors)
 
 
+def test_sign_label_triplet_characterizes_historical_finite_and_nonfinite() -> None:
+    import math
+
+    triplet = {"response_a": "high", "response_b": "low"}
+    keys = ["chosen_option", "chosen", "rejected", "reasoning"]
+    reasoning = "deterministic_sign: chosen=A iff z>=0"
+
+    for z, option, chosen, rejected in [
+        (0.3, "A", "high", "low"),
+        (0.0, "A", "high", "low"),
+        (-0.3, "B", "low", "high"),
+        (math.inf, "A", "high", "low"),
+        (-math.inf, "B", "low", "high"),
+        (math.nan, "B", "low", "high"),
+    ]:
+        result = generate.sign_label_triplet(triplet, {"trust": z}, "trust")
+        assert result == {
+            "chosen_option": option,
+            "chosen": chosen,
+            "rejected": rejected,
+            "reasoning": reasoning,
+        }
+        assert list(result) == keys
+
+
 def test_run_teacher_pipeline_reuses_fixed_options_and_only_selects_per_country(monkeypatch) -> None:
     async def fake_generate_scenarios(
         dim_key, dim_info, n, config=CONFIG, tracker=None, use_anchors=False, sem=None

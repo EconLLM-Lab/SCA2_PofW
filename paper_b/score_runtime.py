@@ -211,13 +211,29 @@ def dirty_code_hashes(root: Path) -> dict[str, str]:
 
 
 def code_revision(repo_root: Path) -> str:
-    """Full 40-hex commit SHA of the repo running the scorer."""
-    return subprocess.run(
-        ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
+    """Full 40-hex commit SHA of the repo running the scorer, or "unavailable".
+
+    Only a tree that carries its own `.git` (directory for a checkout, file for a
+    linked worktree) is a repository. A public source ZIP has no Git metadata; Git
+    is then not invoked at all, so an ancestor repository is never discovered and
+    the revision is reported as unavailable rather than invented. Any missing
+    binary, Git failure, or malformed output also yields "unavailable".
+    """
+    repo_root = Path(repo_root)
+    if not (repo_root / ".git").exists():
+        return "unavailable"
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        return "unavailable"
+    rev = result.stdout.strip()
+    if result.returncode != 0 or len(rev) != 40 or any(c not in "0123456789abcdef" for c in rev):
+        return "unavailable"
+    return rev
 
 
 # ================================================================ cache safety

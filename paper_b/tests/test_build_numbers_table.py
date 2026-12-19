@@ -180,6 +180,207 @@ def test_pool_hash_rows_record_both_line_ending_forms(by_id):
     assert crlf["value"] == "19241f6f103c51d64e295045162bb370920223b7ffad7c5f3c8991f5c101bd44"
 
 
+def test_pool_lf_blob_survives_without_git_metadata(tmp_path, monkeypatch):
+    """Archive without .git: the registered LF pool hash must be derived from the shipped
+    worktree bytes (CRLF check-out normalized to LF), not from an invented HEAD. Git must
+    not be invoked at all, so this also holds when an ancestor directory is a repo."""
+    from paper_b import build_numbers_table as B
+
+    archive = tmp_path / "archive"
+    for rel in ("paper_b/heldout/pool_skeleton.csv",
+                "paper_b/heldout/pool_skeleton_at_prereg_tag.csv",
+                "paper_b/heldout/overrides.json",
+                "paper_b/heldout/selection_amended_20261016.csv"):
+        dst = archive / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((B.ROOT / rel).read_bytes())
+    assert not (archive / ".git").exists()
+
+    def no_git(spec):
+        raise AssertionError(f"git must not be called for an archive: {spec}")
+
+    monkeypatch.setattr(B, "ROOT", archive)
+    monkeypatch.setattr(B, "_git_show", no_git)
+    t = B.Table()
+    B.hash_rows(t)
+    rows = {r["claim_id"]: r for r in t.rows}
+    assert rows["HASH_pool_worktree"]["value"] == "19241f6f103c51d64e295045162bb370920223b7ffad7c5f3c8991f5c101bd44"
+    assert rows["HASH_pool_git_blob_lf"]["value"] == "a1dbceea1a33da05f0432e14e0ff174ba239916b1a5beb9944e9aa0910cd40a5"
+    assert rows["HASH_pool_pre_amendment_lf"]["value"] == "b221d12aed460772103c729ce3c79860267fa4c5b6940d5de38d6b9967c0e920"
+    assert len(t.rows) == 6  # four pool hashes + overrides.json + frozen selection
+
+
+POOL_REL = "paper_b/heldout/pool_skeleton.csv"
+TAG_REL = "paper_b/heldout/pool_skeleton_at_prereg_tag.csv"
+OVER_REL = "paper_b/heldout/overrides.json"
+SEL_REL = "paper_b/heldout/selection_amended_20261016.csv"
+
+
+def _fixture_repo(root: Path, files: dict[str, bytes]) -> str:
+    """Create a synthetic scratch repository with one commit; return its HEAD sha."""
+    import subprocess
+
+    root.mkdir(parents=True, exist_ok=True)
+    for rel, data in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture",
+         "commit", "-q", "-m", "fixture"],
+        cwd=root, check=True, capture_output=True,
+    )
+    return subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _fixture_files(shipped: bytes, tag_copy: bytes) -> dict[str, bytes]:
+    return {POOL_REL: shipped, TAG_REL: tag_copy, OVER_REL: b"{}\n", SEL_REL: b"id\n1\n"}
+
+
+def _hash_rows_at(monkeypatch, root: Path) -> dict[str, str]:
+    from paper_b import build_numbers_table as B
+
+    monkeypatch.setattr(B, "ROOT", root)
+    t = B.Table()
+    B.hash_rows(t)
+    return {r["claim_id"]: r["value"] for r in t.rows}
+
+
+def test_hash_rows_archive_nested_in_ancestor_repo_uses_shipped_bytes(tmp_path, monkeypatch):
+    """An archive without .git inside a parent repo must ignore the parent's blob at HEAD."""
+    import hashlib
+
+    parent = tmp_path / "parent_repo"
+    _fixture_repo(parent, {POOL_REL: b"PARENT-BLOB-NOT-SHIPPED\n", "README.md": b"parent\n"})
+    shipped = b"SHIPPED-ARCHIVE-BYTES\r\nLINE-TWO\r\n"
+    tag_copy = b"TAG-COPY-BYTES\n"
+    child = parent / "unpacked_archive"
+    for rel, data in _fixture_files(shipped, tag_copy).items():
+        path = child / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    assert not (child / ".git").exists()
+    rows = _hash_rows_at(monkeypatch, child)
+    assert rows["HASH_pool_worktree"] == hashlib.sha256(shipped).hexdigest()
+    assert rows["HASH_pool_git_blob_lf"] == hashlib.sha256(shipped.replace(b"\r\n", b"\n")).hexdigest()
+    assert rows["HASH_pool_git_blob_lf"] != hashlib.sha256(b"PARENT-BLOB-NOT-SHIPPED\n").hexdigest()
+    assert rows["HASH_pool_pre_amendment_lf"] == hashlib.sha256(tag_copy).hexdigest()
+
+
+def test_hash_rows_linked_worktree_git_file_uses_own_head_blob(tmp_path, monkeypatch):
+    """A linked worktree's .git file is real Git metadata: hash the HEAD blob, not dirty bytes."""
+    import hashlib
+    import subprocess
+
+    committed = b"COMMITTED-LF-POOL\nLINE-TWO\n"
+    tag_copy = b"TAG-COPY-BYTES\n"
+    main = tmp_path / "main"
+    _fixture_repo(main, _fixture_files(committed, tag_copy))
+    worktree = tmp_path / "linked"
+    subprocess.run(["git", "worktree", "add", "-q", str(worktree), "HEAD"],
+                   cwd=main, check=True, capture_output=True)
+    assert (worktree / ".git").is_file()
+    dirty = b"DIRTY-WORKTREE-CRLF\r\n"
+    (worktree / POOL_REL).write_bytes(dirty)
+    rows = _hash_rows_at(monkeypatch, worktree)
+    assert rows["HASH_pool_worktree"] == hashlib.sha256(dirty).hexdigest()
+    assert rows["HASH_pool_git_blob_lf"] == hashlib.sha256(committed).hexdigest()
+    assert rows["HASH_pool_pre_amendment_lf"] == hashlib.sha256(tag_copy).hexdigest()
+
+
+def test_hash_rows_own_checkout_missing_path_raises_instead_of_fallback(tmp_path, monkeypatch):
+    """Own .git exists and HEAD lacks the pool path: a content error must not become a shipped claim."""
+    import subprocess
+
+    repo = tmp_path / "checkout"
+    _fixture_repo(repo, {"README.md": b"no pool committed\n"})
+    for rel, data in _fixture_files(b"SHIPPED-CRLF\r\n", b"TAG-COPY\n").items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    assert (repo / ".git").is_dir()
+    with pytest.raises(subprocess.CalledProcessError):
+        _hash_rows_at(monkeypatch, repo)
+
+
+def test_hash_rows_broken_dotgit_directory_raises(tmp_path, monkeypatch):
+    """An own .git directory that is not a valid repository is a Git error, not an archive."""
+    import subprocess
+
+    archive = tmp_path / "broken_dir"
+    for rel, data in _fixture_files(b"SHIPPED-CRLF\r\n", b"TAG-COPY\n").items():
+        path = archive / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    (archive / ".git").mkdir()
+    (archive / ".git" / "HEAD").write_text("ref: refs/heads/does-not-exist\n")
+    with pytest.raises(subprocess.CalledProcessError):
+        _hash_rows_at(monkeypatch, archive)
+
+
+def test_hash_rows_broken_dotgit_file_raises(tmp_path, monkeypatch):
+    """An own .git file with a broken gitdir pointer is a Git error, not an archive."""
+    import subprocess
+
+    archive = tmp_path / "broken_file"
+    for rel, data in _fixture_files(b"SHIPPED-CRLF\r\n", b"TAG-COPY\n").items():
+        path = archive / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    (archive / ".git").write_text("gitdir: /nonexistent/gitdir\n")
+    with pytest.raises(subprocess.CalledProcessError):
+        _hash_rows_at(monkeypatch, archive)
+
+
+def test_hash_rows_own_checkout_calledprocesserror_is_not_swallowed(tmp_path, monkeypatch):
+    """Finding 3 regression: path-not-in-HEAD while .git exists must raise, even via _git_show."""
+    import subprocess
+
+    from paper_b import build_numbers_table as B
+
+    archive = tmp_path / "own"
+    for rel, data in _fixture_files(b"SHIPPED-CRLF\r\n", b"TAG-COPY\n").items():
+        path = archive / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    (archive / ".git").mkdir()
+    monkeypatch.setattr(B, "ROOT", archive)
+
+    def path_missing(spec):
+        raise subprocess.CalledProcessError(
+            128, ["git", "show", spec], stderr=b"fatal: path does not exist in 'HEAD'\n"
+        )
+
+    monkeypatch.setattr(B, "_git_show", path_missing)
+    t = B.Table()
+    with pytest.raises(subprocess.CalledProcessError):
+        B.hash_rows(t)
+
+
+def test_hash_rows_own_checkout_missing_git_binary_raises(tmp_path, monkeypatch):
+    """Missing git binary in a real checkout is not an archive fallback."""
+    from paper_b import build_numbers_table as B
+
+    archive = tmp_path / "own_bin"
+    for rel, data in _fixture_files(b"SHIPPED-CRLF\r\n", b"TAG-COPY\n").items():
+        path = archive / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    (archive / ".git").mkdir()
+    monkeypatch.setattr(B, "ROOT", archive)
+
+    def missing(spec):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(B, "_git_show", missing)
+    t = B.Table()
+    with pytest.raises(FileNotFoundError):
+        B.hash_rows(t)
+
+
 def test_cli_is_deterministic(tmp_path):
     a, b = tmp_path / "a.csv", tmp_path / "b.csv"
     BN.main(["--out", str(a)])
@@ -441,7 +642,7 @@ def test_shipped_pool_copy_equals_the_preregistration_tag():
     from paper_b import build_numbers_table as B
     try:
         tag_blob = B._git_show("prereg-heldout-2026-10-14:paper_b/heldout/pool_skeleton.csv")
-    except subprocess.CalledProcessError:
+    except (subprocess.CalledProcessError, FileNotFoundError):
         pytest.skip("needs the development history (preregistration tag), kept in the private lab repository")
     assert (B.ROOT / B.POOL_AT_TAG_COPY).read_bytes() == tag_blob
 
@@ -450,7 +651,11 @@ def _history(spec: str) -> bytes:
     """git show from the development history; the public repo has fresh history, so skip there."""
     import subprocess
     import pytest
-    if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", spec], capture_output=True).returncode != 0:
+    try:
+        probe = subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", spec], capture_output=True)
+    except FileNotFoundError:
+        pytest.skip("needs a git binary and the development history, kept in the private lab repository")
+    if probe.returncode != 0:
         pytest.skip("needs the development history, kept in the private lab repository")
     return subprocess.run(["git", "-C", str(ROOT), "show", spec], capture_output=True, check=True).stdout
 

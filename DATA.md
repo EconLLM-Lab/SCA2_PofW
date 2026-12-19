@@ -58,10 +58,23 @@ before the preregistered item selection is frozen.
 
 | Object | Where | Access |
 |---|---|---|
-| Paper A adapters (16 countries) | [`Bonorinoa/SCA2-phase2-adapters`](https://huggingface.co/Bonorinoa/SCA2-phase2-adapters), commit `03c43dfd27c9535283feb78ffa727da3bfa1b966` | Public behind a gate: log in and accept the conditions. Derived from Llama 3.1, so the Llama 3.1 Community License applies |
-| Paper B adapters and run artifacts | `Bonorinoa/SCA2-paper-b-adapters`, `Bonorinoa/SCA2-paper-b-artifacts` | Private until Paper B is released |
+| Paper A adapters | [`Bonorinoa/SCA2-phase2-adapters`](https://huggingface.co/Bonorinoa/SCA2-phase2-adapters), commit `03c43dfd27c9535283feb78ffa727da3bfa1b966` | Access note below. Card license tag `llama3.1`. Card base model `meta-llama/Llama-3.1-8B-Instruct`. The Llama 3.1 Community License applies. |
+| Paper B adapters | Hugging Face dataset [`Bonorinoa/SCA2-paper-b-adapters`](https://huggingface.co/datasets/Bonorinoa/SCA2-paper-b-adapters), sha `c4b0f36eae0c15e508f72b606861798c8359131f` | Access note below. Dataset metadata is anonymously readable. The models API for this name returned HTTP 401. Card had no license field. Weight bytes were not downloaded. |
+| Paper B run artifacts | `Bonorinoa/SCA2-paper-b-artifacts` | Not in this git tree. Anonymous dataset and model API calls on 2026-12-19 both returned HTTP 401. No file list. |
 | Paper A option probabilities (model outputs only) | [Drive zip](https://drive.google.com/uc?export=download&id=1lIAx0ueSpgaZPmAzNbFSD31ddGQH7Nqo) | Public |
-| Base model | [`meta-llama/Llama-3.1-8B-Instruct`](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct) | Gated by Meta |
+| Base model | [`meta-llama/Llama-3.1-8B-Instruct`](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct) | Anonymous metadata on 2026-12-19: `private` false, `gated` `manual`, card license `llama3.1`. Weight bytes were not downloaded. |
+
+### Adapter access note (anonymous metadata, 2026-12-19)
+
+No token was sent. No adapter weight was downloaded, and no human row was downloaded. Authenticated download was not tried, so this note does not say that logging in and accepting a gate succeeds, and it does not say the files will stay available.
+
+Paper A adapters, commit `03c43dfd27c9535283feb78ffa727da3bfa1b966`: public metadata, not private, access gated (`gated` `auto`). Weight files were not fetched. The card names base model `meta-llama/Llama-3.1-8B-Instruct` and license tag `llama3.1`. Accepting that adapter gate was not done here. It is a different step from Meta's manual gate on the base model.
+
+Paper B adapters, sha `c4b0f36eae0c15e508f72b606861798c8359131f`: this name is a dataset. Anonymous dataset metadata is public and ungated (`private` false, `gated` false). The card had no license field, so none is stated here. Downloads were not tested. The models API for the same name returned HTTP 401.
+
+Paper B run artifacts (`Bonorinoa/SCA2-paper-b-artifacts`): anonymous calls returned HTTP 401. That refusal is not an inventory and not proof the archive does not exist. It is not a Paper B release.
+
+Base model `meta-llama/Llama-3.1-8B-Instruct`: anonymous metadata showed `private` false and `gated` `manual`, with the Llama 3.1 community license. Weight bytes were not downloaded.
 
 The synthetic scenario bank and its sign labels are in this repository
 (`synthetic_generation/outputs/gps_sign_relabel_all/`). The public copy carries

@@ -44,8 +44,116 @@ class TestHashing:
         assert R.adapter_sha256(d) == before
 
     def test_code_revision_full_sha_from_git(self):
-        rev = R.code_revision(Path(__file__).resolve().parents[2])
-        assert len(rev) == 40 and all(c in "0123456789abcdef" for c in rev)
+        root = Path(__file__).resolve().parents[2]
+        rev = R.code_revision(root)
+        if (root / ".git").exists():
+            assert len(rev) == 40 and all(c in "0123456789abcdef" for c in rev)
+        else:
+            # Public source archives ship without Git metadata; provenance is unavailable.
+            assert rev == "unavailable"
+
+    def test_code_revision_reports_unavailable_without_git(self, tmp_path):
+        """Absence of Git metadata must yield 'unavailable', never a fabricated SHA."""
+        assert R.code_revision(tmp_path) == "unavailable"
+
+    def test_code_revision_does_not_invoke_git_without_own_dotgit(self, tmp_path, monkeypatch):
+        def boom(*args, **kwargs):
+            raise AssertionError("git must not be invoked when .git is absent")
+
+        monkeypatch.setattr(R.subprocess, "run", boom)
+        assert R.code_revision(tmp_path) == "unavailable"
+
+    def test_code_revision_ignores_ancestor_repository(self, tmp_path):
+        """An archive directory nested inside another repo has no Git identity of its own."""
+        import subprocess
+
+        parent = tmp_path / "clone"
+        parent.mkdir()
+        (parent / "README.md").write_bytes(b"parent\n")
+        subprocess.run(["git", "init", "-q"], cwd=parent, check=True, capture_output=True)
+        subprocess.run(["git", "add", "-A"], cwd=parent, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture",
+             "commit", "-q", "-m", "parent"],
+            cwd=parent, check=True, capture_output=True,
+        )
+        child = parent / "unpacked_archive"
+        child.mkdir()
+        assert not (child / ".git").exists()
+        assert R.code_revision(child) == "unavailable"
+
+    def test_code_revision_real_worktree_file_is_reported(self, tmp_path):
+        """A linked worktree has a .git file pointing at its own Git dir; its HEAD is real."""
+        import subprocess
+
+        main = tmp_path / "main"
+        main.mkdir()
+        (main / "README.md").write_bytes(b"main\n")
+        subprocess.run(["git", "init", "-q"], cwd=main, check=True, capture_output=True)
+        subprocess.run(["git", "add", "-A"], cwd=main, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture",
+             "commit", "-q", "-m", "main"],
+            cwd=main, check=True, capture_output=True,
+        )
+        worktree = tmp_path / "linked"
+        subprocess.run(["git", "worktree", "add", "-q", str(worktree), "HEAD"],
+                       cwd=main, check=True, capture_output=True)
+        assert (worktree / ".git").is_file()
+        head = subprocess.run(["git", "-C", str(worktree), "rev-parse", "HEAD"],
+                              check=True, capture_output=True, text=True).stdout.strip()
+        assert R.code_revision(worktree) == head
+
+    def test_code_revision_own_dotgit_directory_reports_head(self, tmp_path):
+        """A normal checkout (.git directory) reports its own HEAD honestly."""
+        import subprocess
+
+        repo = tmp_path / "checkout"
+        repo.mkdir()
+        (repo / "README.md").write_bytes(b"checkout\n")
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
+        subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture",
+             "commit", "-q", "-m", "checkout"],
+            cwd=repo, check=True, capture_output=True,
+        )
+        head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
+                              check=True, capture_output=True, text=True).stdout.strip()
+        assert (repo / ".git").is_dir()
+        assert R.code_revision(repo) == head
+
+    @pytest.mark.parametrize(
+        "stdout,returncode",
+        [
+            ("not-a-sha\n", 0),
+            ("ABCDEF" * 6 + "ABCD\n", 0),
+            ("abc\n", 0),
+            ("\n", 0),
+            ("", 0),
+            ("0123456789abcdef" * 2 + "0123\n", 128),
+        ],
+    )
+    def test_code_revision_malformed_output_is_unavailable(self, tmp_path, monkeypatch, stdout, returncode):
+        """Own .git present: malformed or failed rev-parse output never becomes a SHA claim."""
+        from types import SimpleNamespace
+
+        (tmp_path / ".git").mkdir()
+
+        def fake_run(*args, **kwargs):
+            return SimpleNamespace(returncode=returncode, stdout=stdout, stderr="")
+
+        monkeypatch.setattr(R.subprocess, "run", fake_run)
+        assert R.code_revision(tmp_path) == "unavailable"
+
+    def test_code_revision_missing_git_binary_is_unavailable(self, tmp_path, monkeypatch):
+        (tmp_path / ".git").mkdir()
+
+        def missing(*args, **kwargs):
+            raise FileNotFoundError("git")
+
+        monkeypatch.setattr(R.subprocess, "run", missing)
+        assert R.code_revision(tmp_path) == "unavailable"
 
 
 def _spec(qid="Q57", codes=("1", "2", "3", "4"), text="original text",

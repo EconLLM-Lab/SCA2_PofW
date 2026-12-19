@@ -1,0 +1,65 @@
+{
+  "fictional_unit": "fictional_respondent_alpha",
+  "seed": 20261219,
+  "dimensions": ["civic_frankness", "longview_tendency", "ritual_reliability"],
+  "dim_field": "fictional_dimension",
+  "zero_rule": "nonnegative_is_A",
+  "near_zero_threshold": 0.25,
+  "temperature": 0.7,
+  "anchor_source": "invented",
+  "groups": {
+    "group_amber": {
+      "civic_frankness": 0.0,
+      "longview_tendency": -0.4,
+      "ritual_reliability": 0.1
+    },
+    "group_basalt": {
+      "civic_frankness": 0.6,
+      "longview_tendency": 0.0,
+      "ritual_reliability": -0.05
+    },
+    "group_cobalt": {
+      "civic_frankness": -0.35,
+      "longview_tendency": -0.9,
+      "ritual_reliability": 0.45
+    }
+  },
+  "pairs": [
+    {
+      "prompt": "Fictional scenario 1",
+      "fictional_dimension": "civic_frankness",
+      "response_a": "Fictional response A1",
+      "response_b": "Fictional response B1"
+    },
+    {
+      "prompt": "Fictional scenario 2",
+      "fictional_dimension": "longview_tendency",
+      "response_a": "Fictional response A2",
+      "response_b": "Fictional response B2"
+    },
+    {
+      "prompt": "Fictional scenario 3",
+      "fictional_dimension": "ritual_reliability",
+      "response_a": "Fictional response A3",
+      "response_b": "Fictional response B3"
+    },
+    {
+      "prompt": "Fictional scenario 4",
+      "fictional_dimension": "civic_frankness",
+      "response_a": "Fictional response A4",
+      "response_b": "Fictional response B4"
+    }
+  ],
+  "logprob_rows": [
+    {
+      "unit": "fictional_respondent_alpha",
+      "options": ["option_ochre", "option_slate", "option_fern"],
+      "logprobs": [-0.2, -0.9, -1.7]
+    },
+    {
+      "unit": "fictional_respondent_alpha",
+      "options": ["option_north", "option_south"],
+      "logprobs": [-0.35, -0.65]
+    }
+  ]
+}

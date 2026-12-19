@@ -22,7 +22,7 @@ https://drive.google.com/uc?export=download&id=1lIAx0ueSpgaZPmAzNbFSD31ddGQH7Nqo
 
 Set `SCA2_EVAL_URL` to that URL only if you want a local copy of those scoring files. Reprint the headline from the committed country–item scores.
 
-Adapter weights are at Hugging Face `Bonorinoa/SCA2-phase2-adapters`, commit `03c43dfd27c9535283feb78ffa727da3bfa1b966`. A Hugging Face account and acceptance of the repository gate are required to download them. Reprinting the committed tables does not require them.
+Adapter weights are not in this git tree. The Hub name and commit are in [DATA.md](../../DATA.md): `Bonorinoa/SCA2-phase2-adapters`, commit `03c43dfd27c9535283feb78ffa727da3bfa1b966`. That file's access note is an anonymous metadata check. It does not establish that an authenticated download succeeds. Reprinting the committed tables does not require the weights.
 
 ## Notebooks
 
@@ -33,7 +33,7 @@ Adapter weights are at Hugging Face `Bonorinoa/SCA2-phase2-adapters`, commit `03
 ## Environment (table regen only)
 
 ```bash
-uv sync          # reads pyproject.toml + uv.lock (Python >= 3.14, 7-day cooldown pinned in pyproject)
+uv sync --locked # reads pyproject.toml + uv.lock (Python >= 3.14, 7-day cooldown pinned in pyproject)
 ```
 
 The survey data are not shipped. See [`../../DATA.md`](../../DATA.md), or hand [`../../REPLICATE_WITH_AN_AGENT.md`](../../REPLICATE_WITH_AN_AGENT.md) to an agent.
@@ -42,7 +42,7 @@ This is the CPU analysis stack (pandas, scipy, pyarrow, matplotlib, pyreadstat, 
 
 ## What this folder does not contain
 
-WVS or GPS microdata. Adapter weights are not in this git tree. They are at Hugging Face `Bonorinoa/SCA2-phase2-adapters`, commit `03c43dfd27c9535283feb78ffa727da3bfa1b966`.
+WVS or GPS microdata. Adapter weights are not in this git tree. The anonymous access check for `Bonorinoa/SCA2-phase2-adapters` at commit `03c43dfd27c9535283feb78ffa727da3bfa1b966` is in [DATA.md](../../DATA.md).
 
 See [`ARXIV_GATES.md`](./ARXIV_GATES.md) for the remaining preprint checklist.
 

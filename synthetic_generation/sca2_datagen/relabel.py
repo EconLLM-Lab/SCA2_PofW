@@ -18,6 +18,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from sca2_datagen_core.sign_rule import pole
+
 from .config import GPS_DIMENSIONS
 
 DIMS = tuple(GPS_DIMENSIONS)
@@ -48,7 +50,7 @@ def sign_choice(z_value: float) -> str:
 
     if not math.isfinite(z_value):
         raise ValueError(f"z_value must be finite, got {z_value!r}")
-    return "A" if z_value >= 0 else "B"
+    return pole(z_value, zero_rule="nonnegative_is_A")
 
 
 def triplet_id(prompt: str, gps_dimension: str) -> str:

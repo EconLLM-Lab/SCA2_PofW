@@ -1,3 +1,7 @@
+import math
+
+import pytest
+
 from sca2_datagen.relabel import (
     build_triplet_bank,
     label_triplet_for_country,
@@ -11,6 +15,17 @@ def test_sign_choice_uses_nonnegative_as_a() -> None:
     assert sign_choice(0.15) == "A"
     assert sign_choice(0.0) == "A"
     assert sign_choice(-0.01) == "B"
+
+
+def test_sign_choice_characterizes_finite_and_nonfinite() -> None:
+    # Characterizes the historical relabel.sign_choice before delegation.
+    assert sign_choice(1) == "A"
+    assert sign_choice(-0.0) == "A"
+    assert sign_choice(-0.01) == "B"
+    for bad in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValueError) as excinfo:
+            sign_choice(bad)
+        assert str(excinfo.value) == f"z_value must be finite, got {bad!r}"
 
 
 def test_build_triplet_bank_deduplicates_and_checks_ab_identity() -> None:
@@ -95,6 +110,13 @@ def test_label_triplet_flips_with_country_sign() -> None:
     assert pos["m_chosen"] == 0.8
     assert neg["m_chosen"] == 0.2
     assert pos["labeling_rule"] == "deterministic_sign"
+    assert list(pos) == [
+        "prompt", "chosen", "rejected", "country", "gps_dimension", "z_value",
+        "facet", "response_a", "response_b", "chosen_option", "gps_profile_vector",
+        "labeling_rule", "near_zero_z", "triplet_id", "source_run_id", "run_id",
+        "export_timestamp", "source_qc_status", "source_contamination_ratio",
+        "source_contamination_category", "m_chosen", "m_rejected", "m_diff_signed",
+    ]
 
 
 def test_recover_ab_scores_inverts_when_b_was_chosen() -> None:

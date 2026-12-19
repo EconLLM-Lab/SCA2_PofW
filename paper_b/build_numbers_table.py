@@ -459,11 +459,41 @@ def _git_show(spec: str) -> bytes:
 POOL_AT_TAG_COPY = "paper_b/heldout/pool_skeleton_at_prereg_tag.csv"
 
 
+def _canonical_lf_blob(work: bytes) -> bytes:
+    """Return the LF text bytes of the shipped pool file.
+
+    In a Git checkout `git show HEAD:<path>` returns the committed LF blob. In a public
+    source ZIP there is no `.git`; the same bytes follow from the shipped worktree file
+    under the documented `.gitattributes` eol=crlf check-out rule. This derives content,
+    not commit identity, and does not invent a HEAD.
+    """
+    return work.replace(b"\r\n", b"\n")
+
+
+def _has_own_git() -> bool:
+    """True only when this tree carries its own Git metadata.
+
+    `.git` is a directory in a checkout and a file in a linked worktree. When it is
+    absent the tree is a source archive: Git must not search parent directories and
+    find some other repository.
+    """
+    return (ROOT / ".git").exists()
+
+
 def _pool_at_tag(tag: str, pool: str) -> bytes:
-    try:
-        return _git_show(f"{tag}:{pool}")
-    except subprocess.CalledProcessError:
+    if not _has_own_git():
         return (ROOT / POOL_AT_TAG_COPY).read_bytes()
+    probe = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}"],
+        cwd=ROOT, capture_output=True,
+    )
+    if probe.returncode == 0:
+        return _git_show(f"{tag}:{pool}")
+    if probe.returncode == 1:
+        # Fresh public history has no preregistration tag; the shipped copy is the registered bytes.
+        return (ROOT / POOL_AT_TAG_COPY).read_bytes()
+    raise subprocess.CalledProcessError(probe.returncode, probe.args, output=probe.stdout,
+                                        stderr=probe.stderr)
 
 
 def hash_rows(t: Table):
@@ -471,7 +501,13 @@ def hash_rows(t: Table):
     pool = "paper_b/heldout/pool_skeleton.csv"
     tag = "prereg-heldout-2026-10-14"
     work = (ROOT / pool).read_bytes()
-    blob = _git_show(f"HEAD:{pool}")
+    if _has_own_git():
+        # Real checkout or linked worktree: the HEAD blob, and any Git error propagates.
+        blob = _git_show(f"HEAD:{pool}")
+    else:
+        # Public source archive with no .git of its own: derive the canonical LF bytes
+        # from the shipped file. Never consult an ancestor repository.
+        blob = _canonical_lf_blob(work)
     tag_blob = _pool_at_tag(tag, pool)
     crlf_of_tag = tag_blob.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
     kw = dict(run_id="n/a (file hash)", script=me)
