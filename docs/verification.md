@@ -4,7 +4,22 @@ This page is the measurement record for the repaired source archive. It is not a
 
 The git checkout you are reading is the place these notes live. The runs below were on the named archives, which ship with no `.git` and no `.venv`.
 
-## Current: locked install of the H7 archive
+## Current: security-patched locks (2026-12-21)
+
+The repository locks have a minimal security refresh, separate from the historical H7 archive below:
+
+| Project | Package changes |
+|---|---|
+| Root analysis environment | `filelock` 4.2.4 → 4.3.0 |
+| Independent generator environment | `filelock` 4.2.1 → 4.3.0; `litellm` 1.100.4 → 1.101.3 |
+
+Only those package versions changed. The numerical stack, Python requirements and frozen scientific files did not. Security floors are recorded in the project metadata and generator requirements; the seven-day package cooldown is retained. LiteLLM 1.101.0 was not used: a separate advisory affects that release.
+
+Fresh uv-managed Python 3.14 environments built from the final locks passed the root suite (634 passed, 49 skipped) and the generator suite (85 passed, 3 expected failures). The numbers table rebuilt byte-for-byte. `uv audit --frozen` reported zero vulnerabilities and zero adverse statuses for both projects on macOS and Linux, with all configured extras and groups included in the audit; GPU extras were not installed or exercised. No advisory ignores or dismissals were used.
+
+The baseline GitHub report contained 61 open findings: 30 filelock findings in each lock and one generator LiteLLM finding. These are repository dependency checks, not scientific replication or proof that no undisclosed vulnerability exists. The H7 archive identity and its older installation record below remain historical and unchanged.
+
+## Earlier: locked install of the H7 archive
 
 | | |
 |---|---|

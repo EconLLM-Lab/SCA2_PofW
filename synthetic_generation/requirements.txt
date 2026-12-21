@@ -1,6 +1,7 @@
 pandas>=2.2
 pyreadstat>=1.2
-litellm>=1.81
+litellm>=1.101.3
+filelock>=4.3.0  # Security floor shared with the uv projects.
 datasets>=2.19
 tqdm>=4.66
 tenacity>=9.0
